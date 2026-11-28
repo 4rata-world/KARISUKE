@@ -1,0 +1,51 @@
+import { createHmac } from 'crypto';
+import {
+  SlashCommandBuilder, PermissionFlagsBits, EmbedBuilder,
+  ActionRowBuilder, ButtonBuilder, ButtonStyle, MessageFlags,
+  type ChatInputCommandInteraction,
+} from 'discord.js';
+import { roleProblem } from '../features/roles.js';
+
+export const data = new SlashCommandBuilder()
+  .setName('webverify')
+  .setDescription('Web認証のボタンを作ります')
+  .setDefaultMemberPermissions(PermissionFlagsBits.ManageRoles)
+  .addRoleOption((o) => o.setName('role').setDescription('認証した人に付けるロール').setRequired(true))
+  .addStringOption((o) => o.setName('message').setDescription('表示する文章（改行は \\n）').setMaxLength(2000));
+
+export async function execute(interaction: ChatInputCommandInteraction<'cached'>) {
+  const flags = MessageFlags.Ephemeral;
+  const base = process.env.VERIFY_URL;
+  const secret = process.env.SIGN_SECRET;
+  if (!base || !secret) {
+    return interaction.reply({ content: '⚠️ Web認証がまだ設定されていません（VERIFY_URL と SIGN_SECRET が必要です）。', flags });
+  }
+
+  const role = interaction.options.getRole('role', true);
+  const problem = roleProblem(role);
+  if (problem) return interaction.reply({ content: `⚠️ ${problem}`, flags });
+
+  const g = interaction.guildId;
+  const sig = createHmac('sha256', secret).update(`${g}:${role.id}`).digest('hex');
+  const link = `${base.replace(/\/$/, '')}/v?g=${g}&r=${role.id}&s=${sig}`;
+
+  const msg = interaction.options.getString('message') ??
+    'ボタンから認証ページを開いて、Discordでログインし、審査が通ると認証されます';
+  const embed = new EmbedBuilder().setTitle('Web認証').setDescription(msg.replaceAll('\\n', '\n')).setColor(0x5865f2);
+  const row = new ActionRowBuilder<ButtonBuilder>().addComponents(
+    new ButtonBuilder().setLabel('認証ページを開く').setStyle(ButtonStyle.Link).setURL(link)
+  );
+
+  const channel = interaction.channel;
+  if (!channel) {
+    return interaction.reply({ content: '⚠️ このチャンネルでは使えません。', flags });
+  }
+
+  try {
+    await channel.send({ embeds: [embed], components: [row] });
+    await interaction.reply({ content: '✅ Web認証のボタンを作りました。', flags });
+  } catch (err) {
+    console.error(err);
+    await interaction.reply({ content: '❌ 送れませんでした。Botがこのチャンネルに書き込めるか確認してください', flags });
+  }
+}
