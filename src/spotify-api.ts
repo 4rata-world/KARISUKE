@@ -135,8 +135,13 @@ export async function getAccountName(): Promise<string> {
   return me.display_name ?? me.id;
 }
 
+interface PlaylistTrack {
+  uri?: string;
+  artists?: { name?: string }[];
+}
+
 interface PlaylistItemsPage {
-  items: { item?: { uri?: string } | null; track?: { uri?: string } | null }[];
+  items: { item?: PlaylistTrack | null; track?: PlaylistTrack | null }[];
   next: string | null;
 }
 
@@ -152,6 +157,27 @@ async function getPlaylistUris(playlistId: string): Promise<Set<string>> {
     url = data.next;
   }
   return uris;
+}
+
+// プレイリストの曲のメインアーティスト（各曲の最初のアーティスト）を、曲数の多い順に返す
+export async function getPlaylistArtists(
+  playlistId: string
+): Promise<{ name: string; count: number }[]> {
+  const counts = new Map<string, { name: string; count: number }>();
+  let url: string | null = `/playlists/${playlistId}/items?limit=50`;
+  for (let page = 0; url && page < 200; page++) {
+    const data: PlaylistItemsPage = await api<PlaylistItemsPage>('GET', url);
+    for (const entry of data.items) {
+      const name = (entry.item ?? entry.track)?.artists?.[0]?.name?.trim();
+      if (!name) continue;
+      const key = name.toLowerCase();
+      const current = counts.get(key);
+      if (current) current.count++;
+      else counts.set(key, { name, count: 1 });
+    }
+    url = data.next;
+  }
+  return [...counts.values()].sort((a, b) => b.count - a.count);
 }
 
 // プレイリストの中身を覚えておいて、重複追加を防ぐ

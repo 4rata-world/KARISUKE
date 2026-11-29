@@ -32,7 +32,7 @@ interface AlbumResult extends Partial<ItunesAlbum> {
   wrapperType: string;
 }
 
-export async function searchArtists(term: string, limit = 10): Promise<ItunesArtist[]> {
+export async function searchArtists(term: string, limit = 10, timeoutMs = 2500): Promise<ItunesArtist[]> {
   const params = new URLSearchParams({
     term,
     entity: 'musicArtist',
@@ -41,7 +41,7 @@ export async function searchArtists(term: string, limit = 10): Promise<ItunesArt
   });
   const data = await getJson<{ results: ArtistResult[] }>(
     `https://itunes.apple.com/search?${params}`,
-    2500
+    timeoutMs
   );
   return data.results.filter(
     (r): r is ItunesArtist & ArtistResult => r.artistId !== undefined && r.artistName !== undefined
