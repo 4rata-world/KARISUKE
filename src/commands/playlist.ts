@@ -1,9 +1,11 @@
 import {
   SlashCommandBuilder, PermissionFlagsBits, ChannelType, MessageFlags,
-  type ChatInputCommandInteraction,
+  type ChatInputCommandInteraction, type Message,
 } from 'discord.js';
 import { getSetting, setSetting } from '../config.js';
-import { forgetPlaylist, getPlaylistInfo, isLinked, parsePlaylistId } from '../spotify-api.js';
+import {
+  addNewTracks, extractTrackUris, forgetPlaylist, getPlaylistInfo, isLinked, parsePlaylistId,
+} from '../spotify-api.js';
 import { errMessage } from '../utils.js';
 
 export const data = new SlashCommandBuilder()
@@ -22,8 +24,18 @@ export const data = new SlashCommandBuilder()
       .setName('channel').setDescription('対象のチャンネル')
       .addChannelTypes(ChannelType.GuildText, ChannelType.GuildAnnouncement)
       .setRequired(true)))
+  .addSubcommand((s) => s
+    .setName('import')
+    .setDescription('チャンネルの過去のリンクを、まとめてプレイリストに追加（直近5000件）')
+    .addChannelOption((o) => o
+      .setName('channel').setDescription('対象のチャンネル（省略するとここ）')
+      .addChannelTypes(ChannelType.GuildText, ChannelType.GuildAnnouncement)))
   .addSubcommand((s) => s.setName('status').setDescription('いまの設定を表示'))
   .addSubcommand((s) => s.setName('off').setDescription('自動追加をやめる'));
+
+const IMPORT_LIMIT = 5000;          // さかのぼるメッセージの最大数
+const IMPORT_TIME_LIMIT = 10 * 60 * 1000; // 処理に使う最大時間（Discordの返信は15分で期限切れになるため）
+const importing = new Set<string>(); // 実行中のサーバー（二重実行を防ぐ）
 
 export async function execute(interaction: ChatInputCommandInteraction<'cached'>) {
   const flags = MessageFlags.Ephemeral;
@@ -88,6 +100,92 @@ export async function execute(interaction: ChatInputCommandInteraction<'cached'>
         : `✅ <#${channel.id}> に貼られたSpotifyの曲を、プレイリストに追加します。`,
       flags,
     });
+  }
+
+  if (sub === 'import') {
+    if (!cfg) {
+      return interaction.reply({ content: '⚠️ 先に `/playlist set` でプレイリストを設定してください。', flags });
+    }
+    if (!isLinked()) {
+      return interaction.reply({ content: '⚠️ Spotifyがまだ連携されていません。', flags });
+    }
+    if (importing.has(guildId)) {
+      return interaction.reply({ content: '⚠️ このサーバーで、すでに取り込み中です。終わるまで待ってください。', flags });
+    }
+
+    const channel =
+      interaction.options.getChannel('channel', false, [ChannelType.GuildText, ChannelType.GuildAnnouncement]) ??
+      interaction.channel;
+    const me = interaction.guild.members.me;
+    if (!channel || !me || !channel.permissionsFor(me)?.has(['ViewChannel', 'ReadMessageHistory'])) {
+      return interaction.reply({
+        content: '❌ Botがそのチャンネルの履歴を読めません（チャンネルの表示・メッセージ履歴の読み取りの権限を確認してください）。',
+        flags,
+      });
+    }
+
+    importing.add(guildId);
+    try {
+      await interaction.deferReply({ flags });
+      const started = Date.now();
+
+      // 新しい順に最大5000件さかのぼって集める
+      const messages: Message[] = [];
+      let before: string | undefined;
+      while (messages.length < IMPORT_LIMIT) {
+        const batch = await channel.messages.fetch({
+          limit: Math.min(100, IMPORT_LIMIT - messages.length),
+          before,
+        });
+        const oldest = batch.last();
+        if (!oldest) break;
+        messages.push(...batch.values());
+        before = oldest.id;
+        if (messages.length % 1000 < 100 && messages.length >= 1000) {
+          await interaction.editReply(`⏳ 履歴を読み込み中… ${messages.length}件`).catch(() => {});
+        }
+      }
+
+      // 古い順に並べ直して、曲リンクを取り出す（プレイリストにも古い順で入る）
+      messages.reverse();
+      const uris: string[] = [];
+      const seen = new Set<string>();
+      let truncated = false;
+      for (const m of messages) {
+        if (Date.now() - started > IMPORT_TIME_LIMIT) {
+          truncated = true;
+          break;
+        }
+        if (m.author.bot || m.webhookId || !m.content.includes('spotify')) continue;
+        for (const uri of await extractTrackUris(m.content)) {
+          if (!seen.has(uri)) {
+            seen.add(uri);
+            uris.push(uri);
+          }
+        }
+      }
+
+      if (uris.length === 0) {
+        return interaction.editReply(`${messages.length}件の履歴を確認しましたが、Spotifyの曲リンクは見つかりませんでした。`);
+      }
+
+      await interaction.editReply(`⏳ ${uris.length}曲を見つけました。プレイリストに追加中…`).catch(() => {});
+      const { added, skipped } = await addNewTracks(cfg.playlistId, uris);
+
+      const lines = [
+        `✅ 履歴 ${messages.length}件を確認し、${uris.length}曲を見つけました。`,
+        `・追加: ${added}曲`,
+        `・すでに入っていた: ${skipped}曲`,
+      ];
+      if (truncated) lines.push('⚠️ 時間がかかったため、途中までで止めました。もう一度実行すると、続きの分が追加されます。');
+      if (messages.length >= IMPORT_LIMIT) lines.push(`ℹ️ さかのぼれるのは直近${IMPORT_LIMIT}件までです。`);
+      return interaction.editReply(lines.join('\n'));
+    } catch (err) {
+      console.error(err);
+      return interaction.editReply(`❌ 取り込みに失敗しました。\n${errMessage(err)}`).catch(() => {});
+    } finally {
+      importing.delete(guildId);
+    }
   }
 
   if (sub === 'status') {
