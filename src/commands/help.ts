@@ -48,7 +48,7 @@ export async function execute(interaction: ChatInputCommandInteraction) {
         name: '音楽',
         value: [
           '`/release` 好きなアーティストの新譜をお知らせ（`add` `remove` `list` `channel` `check`）',
-          '`/playlist` 共有されたSpotifyの曲をプレイリストに自動でまとめる（`set` `watch` `status` `off`）',
+          '`/playlist` 共有されたSpotifyの曲をプレイリストに自動でまとめる（`set` `watch` `import` `status` `off`）',
           '`/spotify` Spotifyの連携（Botの持ち主のみ）',
         ].join('\n'),
       },
