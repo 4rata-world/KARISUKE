@@ -2,6 +2,7 @@
 import { Events, type Client } from 'discord.js';
 import { getSetting } from '../config.js';
 import { addNewTracks, extractTrackUris, isLinked } from '../spotify-api.js';
+import { notifyOwner } from '../owner.js';
 import { errMessage } from '../utils.js';
 
 export function register(client: Client): void {
@@ -17,12 +18,22 @@ export function register(client: Client): void {
     if (uris.length === 0) return;
 
     try {
-      const { added } = await addNewTracks(cfg.playlistId, uris);
-      // ✅ 追加した / 🔁 すでに入っていた
-      await message.react(added > 0 ? '✅' : '🔁').catch(() => {});
+      // 追加できても、リアクションは付けない
+      await addNewTracks(cfg.playlistId, uris);
     } catch (err) {
       console.error('Spotifyプレイリストへの追加に失敗:', errMessage(err));
-      await message.react('⚠️').catch(() => {});
+      // 失敗したときは、Botの持ち主にDMで知らせる
+      await notifyOwner(
+        client,
+        [
+          '⚠️ Spotifyプレイリストへの追加に失敗しました',
+          `サーバー: ${message.guild.name}`,
+          `チャンネル: #${message.channel.name}`,
+          `メッセージ: ${message.url}`,
+          `エラー: ${errMessage(err)}`,
+        ].join('\n'),
+        errMessage(err)
+      );
     }
   });
 }
