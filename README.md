@@ -51,7 +51,7 @@ Discordサーバー内のチャンネルをつないで、メッセージを各�
 
 | コマンド | できること | 必要な権限 |
 |---|---|---|
-| `/release` | 新譜通知の設定（`add` `remove` `list` `channel` `check`） | サーバーの管理 |
+| `/release` | 新譜通知の設定（`add` `import` `remove` `list` `channel` `check`） | サーバーの管理 |
 | `/playlist` | Spotifyプレイリストの自動まとめ（`set` `watch` `import` `status` `off`） | サーバーの管理 |
 | `/spotify` | Spotifyの連携（`link` `code` `status`） | Botの持ち主 |
 
@@ -144,10 +144,12 @@ https://discord.com/oauth2/authorize?client_id=CLIENT_ID&permissions=11003170601
 ### 新譜通知
 
 1. `/release channel` で、お知らせを送るチャンネルを決める
-2. `/release add` でアーティストを追加する（名前を入力すると候補が出るので、そこから選ぶ）
+2. アーティストを追加する
+   - `/release add` に名前を入れる。カンマ区切りで、一度に20人まで追加できる（例: `YOASOBI, Ado, Eve`）。名前を入力すると候補が出るので、選ぶと同名の別人を避けられる
+   - `/release import` で、`/playlist set` で設定したSpotifyプレイリストのアーティストをまとめて追加する（曲数が多い順に、初期値は30人。`limit` で最大100人まで）
 3. 3時間おきに iTunes API を確認して、新しい作品があれば送る（`/release check` で今すぐ確認できます）
 
-追加した時点ですでにある作品は通知されません。リリース予定の作品も、公開された時点で通知されます。
+追加した時点ですでにある作品は通知されません。`/release import` は、名前がiTunesのアーティスト名と完全に一致する人だけを登録します（別人の登録を避けるため）。一致しなかった人は「見つからなかった」と表示されるので、`/release add` で選んで追加してください。リリース予定の作品も、公開された時点で通知されます。
 
 ### Spotifyプレイリストの自動まとめ
 
