@@ -10,17 +10,31 @@ const MAX_NOTIFY = 10; // 1回の確認で送る最大件数（登録直後な�
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
+// iTunesでは、作品名の最後に " - Single" や " - EP" が付く
+function splitTitle(name: string): { title: string; type: 'Single' | 'EP' | 'Album' } {
+  if (name.endsWith(' - Single')) return { title: name.slice(0, -' - Single'.length), type: 'Single' };
+  if (name.endsWith(' - EP')) return { title: name.slice(0, -' - EP'.length), type: 'EP' };
+  return { title: name, type: 'Album' };
+}
+
 function buildEmbed(album: ItunesAlbum): EmbedBuilder {
   const date = new Date(album.releaseDate);
-  const unix = Math.floor(date.getTime() / 1000);
   const upcoming = date.getTime() > Date.now();
+  // 日本時間の YYYY-MM-DD
+  const dateText = date.toLocaleDateString('sv-SE', { timeZone: 'Asia/Tokyo' });
+  const { title, type } = splitTitle(album.collectionName);
+
   const embed = new EmbedBuilder()
-    .setColor(upcoming ? 0xfee75c : 0xfa586a)
-    .setAuthor({ name: album.artistName })
-    .setTitle(album.collectionName.slice(0, 256))
+    .setColor(0xe67e22)
+    .setTitle(`🎵 新譜リリース: ${title}`.slice(0, 256))
     .setURL(album.collectionViewUrl)
-    .setDescription(`${upcoming ? '📅 リリース予定' : '🆕 新譜'}: <t:${unix}:D>`);
-  if (album.trackCount) embed.addFields({ name: '収録曲数', value: String(album.trackCount), inline: true });
+    .addFields(
+      { name: 'アーティスト', value: album.artistName.slice(0, 1024) },
+      { name: 'リリース日', value: upcoming ? `${dateText}（リリース予定）` : dateText },
+      { name: 'タイプ', value: type }
+    )
+    .setFooter({ text: 'iTunes より取得' })
+    .setTimestamp();
   if (album.artworkUrl100) {
     embed.setThumbnail(album.artworkUrl100.replace('100x100bb', '600x600bb'));
   }
@@ -86,7 +100,8 @@ export async function checkReleases(client: Client, onlyGuildId?: string): Promi
       // 確認している間に設定が変わっているかもしれないので、最新を読み直して保存する
       const latest = getSetting(guildId, 'release');
       if (latest) {
-        const merged = [...new Set([...latest.seen, ...seen])].slice(-MAX_SEEN);
+        const keep = Math.max(MAX_SEEN, latest.artists.length * 40);
+        const merged = [...new Set([...latest.seen, ...seen])].slice(-keep);
         setSetting(guildId, 'release', { ...latest, seen: merged });
       }
     }
