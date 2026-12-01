@@ -33,7 +33,7 @@ export async function execute(interaction: ChatInputCommandInteraction<'cached'>
   const sub = interaction.options.getSubcommand();
   const channel = interaction.options.getChannel('channel') ?? interaction.channel;
   if (!channel) {
-    return interaction.reply({ content: '⚠️ チャンネルを取得できませんでした。', flags: MessageFlags.Ephemeral });
+    return interaction.reply({ content: '⚠️ チャンネルを取得できませんでした', flags: MessageFlags.Ephemeral });
   }
 
   if (sub === 'set') {
