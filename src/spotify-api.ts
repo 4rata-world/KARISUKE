@@ -293,14 +293,28 @@ function rememberArtist(a: { id: string; name: string; genres?: string[] }): Art
   return info;
 }
 
+// 覚えている情報を使わずに、Spotifyから最新のアーティスト情報（ジャンルつき）を取り直す
+export async function fetchArtistFresh(id: string): Promise<ArtistInfo> {
+  return rememberArtist(await api<{ id: string; name: string; genres?: string[] }>('GET', `/artists/${id}`));
+}
+
 export async function getArtistInfo(id: string): Promise<ArtistInfo> {
   const cached = artistCache.get(id);
   if (cached) return cached;
   return rememberArtist(await api<{ id: string; name: string; genres?: string[] }>('GET', `/artists/${id}`));
 }
 
-export async function searchSpotifyArtists(query: string, limit = 5): Promise<ArtistInfo[]> {
-  const params = new URLSearchParams({ q: query, type: 'artist', limit: String(limit) });
+export async function searchSpotifyArtists(
+  query: string,
+  limit = 5,
+  offset = 0
+): Promise<ArtistInfo[]> {
+  const params = new URLSearchParams({
+    q: query,
+    type: 'artist',
+    limit: String(limit),
+    offset: String(offset),
+  });
   const data = await api<{
     artists?: { items: ({ id: string; name: string; genres?: string[] } | null)[] };
   }>('GET', `/search?${params}`);
@@ -336,10 +350,11 @@ export interface AlbumRef {
 export async function getArtistAlbums(
   artistId: string,
   limit = 10,
-  offset = 0
+  offset = 0,
+  groups = 'album,single'
 ): Promise<{ total: number; items: AlbumRef[] }> {
   const params = new URLSearchParams({
-    include_groups: 'album,single',
+    include_groups: groups,
     limit: String(limit),
     offset: String(offset),
   });

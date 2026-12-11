@@ -26,7 +26,12 @@ export async function gachaReply(
     case 'limit':
       return { ok: false, content: `今日のガチャは、もう${DAILY_PULLS}回引きました。また明日！` };
     case 'nothing':
-      return { ok: false, content: 'ちょうどいい曲が見つかりませんでした。もう一度引いてみてください。' };
+      return {
+        ok: false,
+        content: outcome.noGenres
+          ? 'ちょうどいい曲が見つかりませんでした。好きなアーティストのジャンルがまだ取れていないようです。もう一度引くか、`known:True` を付けて引いてみてください。'
+          : 'ちょうどいい曲が見つかりませんでした。もう一度引いてみてください。',
+      };
   }
 
   const { track, reason, sharedBy, remaining } = outcome;
@@ -35,7 +40,7 @@ export async function gachaReply(
 
   const embed = new EmbedBuilder()
     .setColor(0x1db954)
-    .setTitle(`${track.name}`.slice(0, 256))
+    .setTitle(`🎰 ${track.name}`.slice(0, 256))
     .setURL(track.url)
     .setDescription(`${names}\n${why}`)
     .setFooter({ text: `今日はあと${remaining}回` });

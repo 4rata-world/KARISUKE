@@ -10,6 +10,7 @@ export interface TasteArtist {
   weight: number;      // 共有するたびに+1、/taste add で追加すると3以上
   genres: string[];
   manual: boolean;     // /taste add で自分で挙げたアーティスト
+  checked?: string;    // ジャンルを調べ直した日（日本時間のYYYY-MM-DD）
 }
 
 export interface TasteProfile {
