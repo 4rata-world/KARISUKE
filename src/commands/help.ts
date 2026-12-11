@@ -50,7 +50,7 @@ export async function execute(interaction: ChatInputCommandInteraction) {
           '`/release` 好きなアーティストの新譜をお知らせ（`add` `import` `remove` `list` `channel` `check`）',
           '`/playlist` 共有されたSpotify・YouTubeの曲をプレイリストに自動でまとめる（`set` `watch` `import` `status` `off`）',
           '`/gacha` あなたの好みに合いそうな曲を1曲出す',
-          '`/taste` ガチャのための好みの設定（`add` `list` `remove` `forget` `resume`）',
+          '`/taste` ガチャのための好みの設定（`add` `list` `remove` `scan` `forget` `resume`）',
           '`/spotify` Spotifyの連携（Botの持ち主のみ）',
         ].join('\n'),
       },

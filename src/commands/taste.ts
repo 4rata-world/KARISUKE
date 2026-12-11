@@ -1,10 +1,12 @@
 import {
-  SlashCommandBuilder, MessageFlags,
+  SlashCommandBuilder, PermissionFlagsBits, ChannelType, MessageFlags,
   type AutocompleteInteraction, type ChatInputCommandInteraction,
 } from 'discord.js';
+import { getSetting } from '../config.js';
 import { genreWeights, getProfile, forgetUser, save } from '../taste-store.js';
 import { isLinked, searchSpotifyArtists } from '../spotify-api.js';
-import { similarity } from '../youtube.js';
+import { scanGuild } from '../taste-scan.js';
+import { similarity } from '../similarity.js';
 import { errMessage } from '../utils.js';
 
 const MAX_AT_ONCE = 10;
@@ -25,6 +27,12 @@ export const data = new SlashCommandBuilder()
     .setDescription('好きなアーティストから外す')
     .addStringOption((o) => o
       .setName('artist').setDescription('外すアーティスト').setRequired(true).setAutocomplete(true)))
+  .addSubcommand((s) => s
+    .setName('scan')
+    .setDescription('過去のメッセージから、みんなの好みを集める（サーバーの管理が必要）')
+    .addChannelOption((o) => o
+      .setName('channel').setDescription('対象のチャンネル（省略すると、/playlist watch のチャンネル）')
+      .addChannelTypes(ChannelType.GuildText, ChannelType.GuildAnnouncement)))
   .addSubcommand((s) => s.setName('forget').setDescription('自分のデータをすべて削除して、記録を止める'))
   .addSubcommand((s) => s.setName('resume').setDescription('記録を再開する'));
 
@@ -39,6 +47,7 @@ export async function autocomplete(interaction: AutocompleteInteraction) {
 }
 
 const names = (list: string[]): string => list.join('、');
+const scanning = new Set<string>(); // 読み込み中のサーバー（二重実行を防ぐ）
 
 export async function execute(interaction: ChatInputCommandInteraction<'cached'>) {
   const flags = MessageFlags.Ephemeral;
@@ -46,6 +55,48 @@ export async function execute(interaction: ChatInputCommandInteraction<'cached'>
   const guildId = interaction.guildId;
   const userId = interaction.user.id;
   const profile = getProfile(guildId, userId);
+
+  if (sub === 'scan') {
+    if (!interaction.memberPermissions.has(PermissionFlagsBits.ManageGuild)) {
+      return interaction.reply({ content: '⚠️ このコマンドには「サーバーの管理」の権限が必要です。', flags });
+    }
+    if (!isLinked()) {
+      return interaction.reply({ content: '⚠️ Spotifyがまだ連携されていません。', flags });
+    }
+    const picked = interaction.options.getChannel('channel', false, [
+      ChannelType.GuildText,
+      ChannelType.GuildAnnouncement,
+    ]);
+    const ids = picked ? [picked.id] : (getSetting(guildId, 'playlist')?.channelIds ?? []);
+    if (ids.length === 0) {
+      return interaction.reply({
+        content: '⚠️ 対象のチャンネルがありません。`/playlist watch` で指定するか、`channel` を選んでください。',
+        flags,
+      });
+    }
+    if (scanning.has(guildId)) {
+      return interaction.reply({ content: '⚠️ すでに読み込み中です。終わるまで待ってください。', flags });
+    }
+
+    scanning.add(guildId);
+    try {
+      await interaction.deferReply({ flags });
+      const r = await scanGuild(interaction.guild, ids, (text) => interaction.editReply(text));
+      const lines = [
+        `✅ ${r.channels}チャンネルの履歴 ${r.messages}件を確認しました。`,
+        `・新しく記録した曲: ${r.tracks}曲（${r.people}人ぶん）`,
+      ];
+      if (r.optedOut > 0) lines.push(`・記録を止めている人は除きました: ${r.optedOut}人`);
+      if (r.failed > 0) lines.push(`・曲の情報を取れなかった: ${r.failed}件`);
+      if (r.truncated) lines.push('⚠️ 時間がかかったため、途中までで止めました。もう一度実行すると、続きが記録されます（記録した曲は重ねて数えません）。');
+      return interaction.editReply(lines.join('\n'));
+    } catch (err) {
+      console.error(err);
+      return interaction.editReply(`❌ 読み込みに失敗しました。\n${errMessage(err)}`).catch(() => {});
+    } finally {
+      scanning.delete(guildId);
+    }
+  }
 
   if (sub === 'resume') {
     profile.optOut = false;
