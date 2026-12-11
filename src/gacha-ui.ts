@@ -35,7 +35,7 @@ export async function gachaReply(
 
   const embed = new EmbedBuilder()
     .setColor(0x1db954)
-    .setTitle(`🎰 ${track.name}`.slice(0, 256))
+    .setTitle(`${track.name}`.slice(0, 256))
     .setURL(track.url)
     .setDescription(`${names}\n${why}`)
     .setFooter({ text: `今日はあと${remaining}回` });
