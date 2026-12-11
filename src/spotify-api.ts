@@ -93,15 +93,24 @@ async function getAccessToken(): Promise<string> {
 // ---------- API呼び出し ----------
 
 async function api<T>(method: 'GET' | 'POST', path: string, body?: unknown): Promise<T> {
-  const res = await fetch(path.startsWith('http') ? path : `https://api.spotify.com/v1${path}`, {
-    method,
-    headers: {
-      Authorization: `Bearer ${await getAccessToken()}`,
-      ...(body ? { 'Content-Type': 'application/json' } : {}),
-    },
-    body: body ? JSON.stringify(body) : undefined,
-    signal: AbortSignal.timeout(10000),
-  });
+  const send = async (): Promise<Response> =>
+    fetch(path.startsWith('http') ? path : `https://api.spotify.com/v1${path}`, {
+      method,
+      headers: {
+        Authorization: `Bearer ${await getAccessToken()}`,
+        ...(body ? { 'Content-Type': 'application/json' } : {}),
+      },
+      body: body ? JSON.stringify(body) : undefined,
+      signal: AbortSignal.timeout(10000),
+    });
+  let res = await send();
+  // 短い時間にたくさん呼びすぎたとき（429）は、言われた秒数だけ待ってやり直す
+  for (let retry = 0; res.status === 429 && retry < 2; retry++) {
+    const seconds = Number(res.headers.get('retry-after') ?? 2);
+    const wait = Math.min(Number.isFinite(seconds) ? seconds : 2, 30);
+    await new Promise((resolve) => setTimeout(resolve, wait * 1000 + 500));
+    res = await send();
+  }
   if (!res.ok) {
     let message = res.statusText;
     try {
