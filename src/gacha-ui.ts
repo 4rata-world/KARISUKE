@@ -8,8 +8,12 @@ export type GachaReply =
   | { ok: true; payload: { embeds: EmbedBuilder[]; components: ActionRowBuilder<ButtonBuilder>[] } }
   | { ok: false; content: string };
 
-export async function gachaReply(guildId: string, userId: string): Promise<GachaReply> {
-  const outcome = await pullTrack(guildId, userId);
+export async function gachaReply(
+  guildId: string,
+  userId: string,
+  includeKnown = false
+): Promise<GachaReply> {
+  const outcome = await pullTrack(guildId, userId, includeKnown);
 
   switch (outcome.kind) {
     case 'optOut':
@@ -38,7 +42,7 @@ export async function gachaReply(guildId: string, userId: string): Promise<Gacha
   if (track.image) embed.setThumbnail(track.image);
 
   const row = new ActionRowBuilder<ButtonBuilder>().addComponents(
-    new ButtonBuilder().setCustomId('gacha:again').setLabel('もう一回').setStyle(ButtonStyle.Primary)
+    new ButtonBuilder().setCustomId(`gacha:again:${includeKnown ? 'k' : 'n'}`).setLabel('もう一回').setStyle(ButtonStyle.Primary)
   );
   // プレイリストが設定されているサーバーでは、ボタンで追加できる
   if (getSetting(guildId, 'playlist') && isLinked()) {

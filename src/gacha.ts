@@ -55,23 +55,27 @@ async function fromArtist(profile: TasteProfile): Promise<Candidate | null> {
   return { track: pick(tracks), reason: `「${artist.name}」の別の曲`, sharedBy: null };
 }
 
-// 好きなジャンルの曲
-async function fromGenre(profile: TasteProfile): Promise<Candidate | null> {
+// 好きなジャンルの曲（includeKnown が false のときは、知っているアーティストの曲を除く）
+async function fromGenre(profile: TasteProfile, includeKnown: boolean): Promise<Candidate | null> {
   const genres = genreWeights(profile);
   if (genres.length === 0) return null;
   const genre = weightedPick<string>(genres);
 
-  const results = await searchTrackInfos(
-    `genre:"${genre.replace(/"/g, ' ')}"`,
-    10,
-    Math.floor(Math.random() * 100)
-  );
+  const known = new Set(Object.keys(profile.artists));
+  const results = (
+    await searchTrackInfos(`genre:"${genre.replace(/"/g, ' ')}"`, 10, Math.floor(Math.random() * 150))
+  ).filter((t) => includeKnown || !t.artists.some((a) => known.has(a.id)));
   if (results.length === 0) return null;
   return { track: pick(results), reason: `「${genre}」が好きなあなたに`, sharedBy: null };
 }
 
 // ほかの人が共有した曲のうち、好みが重なるもの
-function fromOthers(guildId: string, userId: string, profile: TasteProfile): Candidate | null {
+function fromOthers(
+  guildId: string,
+  userId: string,
+  profile: TasteProfile,
+  includeKnown: boolean
+): Candidate | null {
   const myArtists = new Set(Object.keys(profile.artists));
   const myGenres = new Set(genreWeights(profile).map(([g]) => g));
   const scored: [SharedTrack, number][] = [];
@@ -79,9 +83,11 @@ function fromOthers(guildId: string, userId: string, profile: TasteProfile): Can
   for (const t of sharedTracks(guildId)) {
     if (t.by === userId) continue;
     if (profile.seen.includes(t.uri) || profile.tracks.includes(t.uri)) continue;
-    const score =
-      t.artistIds.filter((id) => myArtists.has(id)).length * 2 +
-      t.genres.filter((g) => myGenres.has(g)).length;
+    const knownArtist = t.artistIds.some((id) => myArtists.has(id));
+    if (knownArtist && !includeKnown) continue; // 知っているアーティストの曲は除く
+    const genreScore = t.genres.filter((g) => myGenres.has(g)).length;
+    // ジャンルがまだ分からない人は、ジャンルでは絞らない
+    const score = (knownArtist ? 2 : 0) + (myGenres.size === 0 ? 1 : genreScore);
     if (score > 0) scored.push([t, score]);
   }
   if (scored.length === 0) return null;
@@ -102,7 +108,12 @@ function fromOthers(guildId: string, userId: string, profile: TasteProfile): Can
   };
 }
 
-export async function pullTrack(guildId: string, userId: string): Promise<PullOutcome> {
+// includeKnown が false（初期値）のときは、すでに好きなアーティスト（共有した人・自分で挙げた人）を除く
+export async function pullTrack(
+  guildId: string,
+  userId: string,
+  includeKnown = false
+): Promise<PullOutcome> {
   const profile = getProfile(guildId, userId);
   if (profile.optOut) return { kind: 'optOut' };
 
@@ -114,18 +125,18 @@ export async function pullTrack(guildId: string, userId: string): Promise<PullOu
   if (profile.pulls.count >= DAILY_PULLS) return { kind: 'limit' };
 
   let lastError: unknown = null;
-  for (let attempt = 0; attempt < 6; attempt++) {
-    const source = weightedPick<'artist' | 'genre' | 'others'>([
-      ['artist', 35],
-      ['genre', 35],
-      ['others', 30],
-    ]);
+  for (let attempt = 0; attempt < 8; attempt++) {
+    const source = weightedPick<'artist' | 'genre' | 'others'>(
+      includeKnown
+        ? [['artist', 35], ['genre', 35], ['others', 30]]
+        : [['genre', 55], ['others', 45]]
+    );
 
     let found: Candidate | null = null;
     try {
       if (source === 'artist') found = await fromArtist(profile);
-      else if (source === 'genre') found = await fromGenre(profile);
-      else found = fromOthers(guildId, userId, profile);
+      else if (source === 'genre') found = await fromGenre(profile, includeKnown);
+      else found = fromOthers(guildId, userId, profile, includeKnown);
     } catch (err) {
       lastError = err;
     }
