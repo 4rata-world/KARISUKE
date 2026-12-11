@@ -58,7 +58,7 @@ Discordサーバー内のチャンネルをつないで、メッセージを各�
 | `/playlist` | Spotify・YouTubeの曲のプレイリスト自動まとめ（`set` `watch` `import` `status` `off`） | サーバーの管理 |
 | `/spotify` | Spotifyの連携（`link` `code` `status`） | Botの持ち主 |
 | `/gacha` | 好みに合いそうな曲を1曲出す（1日10回まで） | なし |
-| `/taste` | ガチャのための好みの設定（`add` `list` `remove` `forget` `resume`） | なし |
+| `/taste` | ガチャのための好みの設定（`add` `list` `remove` `scan` `forget` `resume`）。`scan` はサーバーの管理が必要 | なし（`scan` はサーバーの管理） |
 
 ### サーバー運営
 
@@ -196,6 +196,7 @@ https://discord.com/oauth2/authorize?client_id=CLIENT_ID&permissions=11003170601
 
 - `/playlist watch` で指定したチャンネルに、その人がSpotifyの曲リンクを貼るたびに、曲のアーティストとジャンルを記録します
 - 共有が少ない人は、`/taste add` で好きなアーティストを挙げます（カンマ区切りで一度に10人まで。3人以上で引けます）。例: `/taste add YOASOBI, Ado, Eve`
+- `/taste scan` で、過去のメッセージ（`/playlist watch` のチャンネルごとに直近5000件）から、みんなの好みをまとめて集めます（サーバーの管理が必要）。記録を止めている人は除かれ、すでに記録した曲は重ねて数えません。時間がかかったときは、もう一度実行すると続きから記録されます
 - `/taste list` で記録を確認、`/taste remove` で外す、`/taste forget` で自分のデータをすべて削除して記録を止める、`/taste resume` で再開
 
 **曲の選び方**
