@@ -210,6 +210,145 @@ export async function addNewTracks(
   return { added: fresh.length, skipped: uris.length - fresh.length };
 }
 
+// ---------- 検索 ----------
+
+export interface SpotifyTrack {
+  uri: string;
+  name: string;
+  artists: string[];
+}
+
+// 曲を検索する（2026年2月の変更で、1回に取れるのは最大10件）
+export async function searchTracks(query: string, limit = 5): Promise<SpotifyTrack[]> {
+  const params = new URLSearchParams({ q: query, type: 'track', limit: String(limit) });
+  const data = await api<{
+    tracks?: { items: ({ uri: string; name: string; artists: { name: string }[] } | null)[] };
+  }>('GET', `/search?${params}`);
+  const items = data.tracks?.items ?? [];
+  return items
+    .filter((t): t is NonNullable<typeof t> => t !== null)
+    .map((t) => ({ uri: t.uri, name: t.name, artists: t.artists.map((a) => a.name) }));
+}
+
+// ---------- 曲・アーティスト・アルバムの取得（好みガチャ用） ----------
+
+export interface SpotifyTrackInfo {
+  id: string;
+  uri: string;
+  name: string;
+  artists: { id: string; name: string }[];
+  image: string | null;
+  url: string;
+}
+
+interface RawTrack {
+  id: string;
+  uri: string;
+  name: string;
+  artists: { id: string; name: string }[];
+  album?: { images?: { url: string }[] };
+  external_urls?: { spotify?: string };
+}
+
+function toTrackInfo(t: RawTrack, fallbackImage: string | null = null): SpotifyTrackInfo {
+  return {
+    id: t.id,
+    uri: t.uri,
+    name: t.name,
+    artists: t.artists.map((a) => ({ id: a.id, name: a.name })),
+    image: t.album?.images?.[0]?.url ?? fallbackImage,
+    url: t.external_urls?.spotify ?? `https://open.spotify.com/track/${t.id}`,
+  };
+}
+
+export async function getTrack(id: string): Promise<SpotifyTrackInfo> {
+  return toTrackInfo(await api<RawTrack>('GET', `/tracks/${id}`));
+}
+
+export interface ArtistInfo {
+  id: string;
+  name: string;
+  genres: string[];
+}
+
+// アーティスト情報（ジャンルつき）。同じアーティストを何度も調べないように覚えておく
+const artistCache = new Map<string, ArtistInfo>();
+
+function rememberArtist(a: { id: string; name: string; genres?: string[] }): ArtistInfo {
+  const info: ArtistInfo = { id: a.id, name: a.name, genres: a.genres ?? [] };
+  artistCache.set(a.id, info);
+  if (artistCache.size > 3000) {
+    const oldest = artistCache.keys().next().value;
+    if (oldest !== undefined) artistCache.delete(oldest);
+  }
+  return info;
+}
+
+export async function getArtistInfo(id: string): Promise<ArtistInfo> {
+  const cached = artistCache.get(id);
+  if (cached) return cached;
+  return rememberArtist(await api<{ id: string; name: string; genres?: string[] }>('GET', `/artists/${id}`));
+}
+
+export async function searchSpotifyArtists(query: string, limit = 5): Promise<ArtistInfo[]> {
+  const params = new URLSearchParams({ q: query, type: 'artist', limit: String(limit) });
+  const data = await api<{
+    artists?: { items: ({ id: string; name: string; genres?: string[] } | null)[] };
+  }>('GET', `/search?${params}`);
+  return (data.artists?.items ?? [])
+    .filter((a): a is NonNullable<typeof a> => a !== null)
+    .map(rememberArtist);
+}
+
+export async function searchTrackInfos(
+  query: string,
+  limit = 10,
+  offset = 0
+): Promise<SpotifyTrackInfo[]> {
+  const params = new URLSearchParams({
+    q: query,
+    type: 'track',
+    limit: String(limit),
+    offset: String(offset),
+  });
+  const data = await api<{ tracks?: { items: (RawTrack | null)[] } }>('GET', `/search?${params}`);
+  return (data.tracks?.items ?? [])
+    .filter((t): t is RawTrack => t !== null)
+    .map((t) => toTrackInfo(t));
+}
+
+export interface AlbumRef {
+  id: string;
+  name: string;
+  image: string | null;
+}
+
+// アーティストのアルバムとシングル
+export async function getArtistAlbums(
+  artistId: string,
+  limit = 10,
+  offset = 0
+): Promise<{ total: number; items: AlbumRef[] }> {
+  const params = new URLSearchParams({
+    include_groups: 'album,single',
+    limit: String(limit),
+    offset: String(offset),
+  });
+  const data = await api<{
+    total: number;
+    items: { id: string; name: string; images?: { url: string }[] }[];
+  }>('GET', `/artists/${artistId}/albums?${params}`);
+  return {
+    total: data.total,
+    items: data.items.map((a) => ({ id: a.id, name: a.name, image: a.images?.[0]?.url ?? null })),
+  };
+}
+
+export async function getAlbumTracks(albumId: string, image: string | null): Promise<SpotifyTrackInfo[]> {
+  const data = await api<{ items: RawTrack[] }>('GET', `/albums/${albumId}/tracks?limit=50`);
+  return data.items.map((t) => toTrackInfo(t, image));
+}
+
 // ---------- リンクの読み取り ----------
 
 export function parsePlaylistId(input: string): string | null {

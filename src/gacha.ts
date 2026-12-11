@@ -1,0 +1,153 @@
+// 好みガチャ: その人の好みから、曲を1曲選ぶ
+import {
+  genreWeights, getProfile, save, sharedTracks, today,
+  type SharedTrack, type TasteArtist, type TasteProfile,
+} from './taste-store.js';
+import {
+  getAlbumTracks, getArtistAlbums, searchTrackInfos, type SpotifyTrackInfo,
+} from './spotify-api.js';
+
+export const DAILY_PULLS = 10;  // 1日に引ける回数
+export const MIN_ARTISTS = 3;   // 好みを推測するのに必要なアーティストの人数
+
+export type PullOutcome =
+  | { kind: 'ok'; track: SpotifyTrackInfo; reason: string; sharedBy: string | null; remaining: number }
+  | { kind: 'optOut' }
+  | { kind: 'notEnough'; have: number }
+  | { kind: 'limit' }
+  | { kind: 'nothing' };
+
+interface Candidate {
+  track: SpotifyTrackInfo;
+  reason: string;
+  sharedBy: string | null;
+}
+
+const pick = <T>(items: T[]): T => items[Math.floor(Math.random() * items.length)];
+
+function weightedPick<T>(items: [T, number][]): T {
+  const total = items.reduce((sum, [, w]) => sum + w, 0);
+  let r = Math.random() * total;
+  for (const [item, w] of items) {
+    r -= w;
+    if (r <= 0) return item;
+  }
+  return items[items.length - 1][0];
+}
+
+// 好きなアーティストの、別の曲
+async function fromArtist(profile: TasteProfile): Promise<Candidate | null> {
+  const entries = Object.entries(profile.artists);
+  if (entries.length === 0) return null;
+  const [id, artist] = weightedPick<[string, TasteArtist]>(
+    entries.map((e): [[string, TasteArtist], number] => [e, Math.max(e[1].weight, 1)])
+  );
+
+  const first = await getArtistAlbums(id, 10, 0);
+  if (first.total === 0) return null;
+  const offset = first.total > 10 ? Math.floor(Math.random() * first.total) : 0;
+  const page = offset === 0 ? first : await getArtistAlbums(id, 10, offset);
+  if (page.items.length === 0) return null;
+
+  const album = pick(page.items);
+  const tracks = await getAlbumTracks(album.id, album.image);
+  if (tracks.length === 0) return null;
+  return { track: pick(tracks), reason: `「${artist.name}」の別の曲`, sharedBy: null };
+}
+
+// 好きなジャンルの曲
+async function fromGenre(profile: TasteProfile): Promise<Candidate | null> {
+  const genres = genreWeights(profile);
+  if (genres.length === 0) return null;
+  const genre = weightedPick<string>(genres);
+
+  const results = await searchTrackInfos(
+    `genre:"${genre.replace(/"/g, ' ')}"`,
+    10,
+    Math.floor(Math.random() * 100)
+  );
+  if (results.length === 0) return null;
+  return { track: pick(results), reason: `「${genre}」が好きなあなたに`, sharedBy: null };
+}
+
+// ほかの人が共有した曲のうち、好みが重なるもの
+function fromOthers(guildId: string, userId: string, profile: TasteProfile): Candidate | null {
+  const myArtists = new Set(Object.keys(profile.artists));
+  const myGenres = new Set(genreWeights(profile).map(([g]) => g));
+  const scored: [SharedTrack, number][] = [];
+
+  for (const t of sharedTracks(guildId)) {
+    if (t.by === userId) continue;
+    if (profile.seen.includes(t.uri) || profile.tracks.includes(t.uri)) continue;
+    const score =
+      t.artistIds.filter((id) => myArtists.has(id)).length * 2 +
+      t.genres.filter((g) => myGenres.has(g)).length;
+    if (score > 0) scored.push([t, score]);
+  }
+  if (scored.length === 0) return null;
+
+  const t = weightedPick(scored);
+  const id = t.uri.split(':')[2] ?? '';
+  return {
+    track: {
+      id,
+      uri: t.uri,
+      name: t.name,
+      artists: t.artists.map((name, i) => ({ id: t.artistIds[i] ?? '', name })),
+      image: t.image,
+      url: `https://open.spotify.com/track/${id}`,
+    },
+    reason: '',
+    sharedBy: t.by,
+  };
+}
+
+export async function pullTrack(guildId: string, userId: string): Promise<PullOutcome> {
+  const profile = getProfile(guildId, userId);
+  if (profile.optOut) return { kind: 'optOut' };
+
+  const have = Object.keys(profile.artists).length;
+  if (have < MIN_ARTISTS) return { kind: 'notEnough', have };
+
+  const date = today();
+  if (profile.pulls.date !== date) profile.pulls = { date, count: 0 };
+  if (profile.pulls.count >= DAILY_PULLS) return { kind: 'limit' };
+
+  let lastError: unknown = null;
+  for (let attempt = 0; attempt < 6; attempt++) {
+    const source = weightedPick<'artist' | 'genre' | 'others'>([
+      ['artist', 35],
+      ['genre', 35],
+      ['others', 30],
+    ]);
+
+    let found: Candidate | null = null;
+    try {
+      if (source === 'artist') found = await fromArtist(profile);
+      else if (source === 'genre') found = await fromGenre(profile);
+      else found = fromOthers(guildId, userId, profile);
+    } catch (err) {
+      lastError = err;
+    }
+    if (!found) continue;
+
+    // すでに共有した曲・前に出た曲は、出さない
+    const uri = found.track.uri;
+    if (profile.seen.includes(uri) || profile.tracks.includes(uri)) continue;
+
+    profile.seen.unshift(uri);
+    if (profile.seen.length > 300) profile.seen.length = 300;
+    profile.pulls.count += 1;
+    save();
+    return {
+      kind: 'ok',
+      track: found.track,
+      reason: found.reason,
+      sharedBy: found.sharedBy,
+      remaining: DAILY_PULLS - profile.pulls.count,
+    };
+  }
+
+  if (lastError) throw lastError;
+  return { kind: 'nothing' };
+}
