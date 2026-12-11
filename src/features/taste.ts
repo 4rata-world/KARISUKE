@@ -2,7 +2,8 @@
 import { Events, type Client } from 'discord.js';
 import { getSetting } from '../config.js';
 import { extractTrackUris, getArtistInfo, getTrack, isLinked } from '../spotify-api.js';
-import { addShared, getProfile, save } from '../taste-store.js';
+import { recordShare } from '../taste-record.js';
+import { getProfile, save } from '../taste-store.js';
 import { errMessage } from '../utils.js';
 
 export function register(client: Client): void {
@@ -27,28 +28,7 @@ export function register(client: Client): void {
         const main = track.artists[0];
         if (!main) continue;
         const artist = await getArtistInfo(main.id);
-
-        const entry = (profile.artists[main.id] ??= {
-          name: artist.name,
-          weight: 0,
-          genres: artist.genres,
-          manual: false,
-        });
-        entry.weight += 1;
-        if (artist.genres.length > 0) entry.genres = artist.genres;
-
-        profile.tracks.unshift(uri);
-        if (profile.tracks.length > 300) profile.tracks.length = 300;
-        addShared(message.guildId, {
-          uri,
-          name: track.name,
-          artists: track.artists.map((a) => a.name),
-          artistIds: track.artists.map((a) => a.id),
-          genres: artist.genres,
-          by: message.author.id,
-          image: track.image,
-        });
-        changed = true;
+        if (recordShare(message.guildId, message.author.id, track, artist)) changed = true;
       } catch (err) {
         console.error('好みの記録に失敗:', errMessage(err));
       }
