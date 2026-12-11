@@ -48,7 +48,9 @@ export async function execute(interaction: ChatInputCommandInteraction) {
         name: '音楽',
         value: [
           '`/release` 好きなアーティストの新譜をお知らせ（`add` `import` `remove` `list` `channel` `check`）',
-          '`/playlist` 共有されたSpotifyの曲をプレイリストに自動でまとめる（`set` `watch` `import` `status` `off`）',
+          '`/playlist` 共有されたSpotify・YouTubeの曲をプレイリストに自動でまとめる（`set` `watch` `import` `status` `off`）',
+          '`/gacha` あなたの好みに合いそうな曲を1曲出す',
+          '`/taste` ガチャのための好みの設定（`add` `list` `remove` `forget` `resume`）',
           '`/spotify` Spotifyの連携（Botの持ち主のみ）',
         ].join('\n'),
       },
@@ -61,6 +63,13 @@ export async function execute(interaction: ChatInputCommandInteraction) {
           '`/verify` 押すとロールが付く認証ボタン（アカウント作成日の条件も付けられる）',
           '`/webverify` ウェブで人間チェックをする認証',
           '`/welcome` ようこそメッセージの設定',
+        ].join('\n'),
+      },
+      {
+        name: 'ゲーム',
+        value: [
+          '`/shiritori` しりとり（`start` `stop` `status`）',
+          '`/counting` カウントゲームの設定',
         ].join('\n'),
       }
     )
