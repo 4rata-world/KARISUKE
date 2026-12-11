@@ -57,7 +57,7 @@ Discordサーバー内のチャンネルをつないで、メッセージを各�
 | `/release` | 新譜通知の設定（`add` `import` `remove` `list` `channel` `check`） | サーバーの管理 |
 | `/playlist` | Spotify・YouTubeの曲のプレイリスト自動まとめ（`set` `watch` `import` `status` `off`） | サーバーの管理 |
 | `/spotify` | Spotifyの連携（`link` `code` `status`） | Botの持ち主 |
-| `/gacha` | 好みに合いそうな曲を1曲出す（1日10回まで） | なし |
+| `/gacha` | 好みに合いそうな、知らないアーティストの曲を1曲出す（1日10回まで。`known:True` で好きなアーティストも含める） | なし |
 | `/taste` | ガチャのための好みの設定（`add` `list` `remove` `scan` `forget` `resume`）。`scan` はサーバーの管理が必要 | なし（`scan` はサーバーの管理） |
 
 ### サーバー運営
@@ -190,7 +190,7 @@ https://discord.com/oauth2/authorize?client_id=CLIENT_ID&permissions=11003170601
 
 ### 好みガチャ
 
-`/gacha` で、その人の好みに合いそうな曲を1曲出します。結果の下の「もう一回」で続けて引けて、「プレイリストに入れる」で `/playlist set` したプレイリストに追加できます。1日10回までです。
+`/gacha` で、その人の好みに合いそうな曲を1曲出します。**初期設定では、すでに好きなアーティスト（共有した人・`/taste add` で挙げた人）の曲は出ません**。知らないアーティストとの出会い用です。`/gacha known:True` にすると、好きなアーティストの別の曲も混ざります。結果の下の「もう一回」で続けて引けて、「プレイリストに入れる」で `/playlist set` したプレイリストに追加できます。1日10回までです。
 
 **好みの集め方（Spotify連携とプレイリスト設定が必要です）**
 
@@ -201,9 +201,9 @@ https://discord.com/oauth2/authorize?client_id=CLIENT_ID&permissions=11003170601
 
 **曲の選び方**
 
-- 好きなアーティストの、別の曲
-- 好きなジャンルの曲（Spotifyの検索から）
+- 好きなジャンルの曲（Spotifyの検索から。知っているアーティストは除く）
 - 好みの重なるほかの人が、このサーバーで共有した曲（「◯◯さんが共有した曲」と出ます）
+- `known:True` のときだけ、好きなアーティストの別の曲も混ざります
 
 すでに共有した曲や、前に出た曲は出ません。Spotifyの「おすすめ」機能は2024年以降に外されたため、Spotify側のおすすめは使っていません。記録は `data/taste.json` に保存されます（GitHubには載せないでください）。
 
