@@ -10,31 +10,34 @@ export function register(client: Client): void {
     if (!interaction.isButton() || !interaction.customId.startsWith('gacha:')) return;
     if (!interaction.inCachedGuild()) return;
 
-    const [, action, trackId] = interaction.customId.split(':');
+    const [, action, arg] = interaction.customId.split(':');
     const flags = MessageFlags.Ephemeral;
 
     try {
       if (action === 'again') {
-        // 押した人の好みで、新しいメッセージとして出す
-        await interaction.deferReply();
-        const result = await gachaReply(interaction.guildId, interaction.user.id);
+        // 押した人の好みで引く。結果は、押した人にだけ見える
+        const isPrivate = interaction.message.flags.has(MessageFlags.Ephemeral);
+        if (isPrivate) await interaction.deferUpdate(); // 自分だけに見えるメッセージは、その場で入れ替える
+        else await interaction.deferReply({ flags }); // 以前の、全員に見えるメッセージのボタンのとき
+        const result = await gachaReply(interaction.guildId, interaction.user.id, arg === 'k');
         if (!result.ok) {
-          await interaction.deleteReply().catch(() => {});
-          await interaction.followUp({ content: result.content, flags });
+          // 引けなかった理由は、いまの結果を残したまま、別のメッセージで伝える
+          if (isPrivate) await interaction.followUp({ content: result.content, flags });
+          else await interaction.editReply(result.content);
           return;
         }
         await interaction.editReply(result.payload);
         return;
       }
 
-      if (action === 'add' && trackId) {
+      if (action === 'add' && arg) {
         const cfg = getSetting(interaction.guildId, 'playlist');
         if (!cfg || !isLinked()) {
           await interaction.reply({ content: '⚠️ プレイリストが設定されていません。', flags });
           return;
         }
         await interaction.deferReply({ flags });
-        const { added } = await addNewTracks(cfg.playlistId, [`spotify:track:${trackId}`]);
+        const { added } = await addNewTracks(cfg.playlistId, [`spotify:track:${arg}`]);
         await interaction.editReply(
           added > 0 ? '✅ プレイリストに入れました。' : 'この曲は、すでにプレイリストに入っています。'
         );
