@@ -45,6 +45,12 @@ export interface InviteLockConfig {
   overwrites: { channelId: string; targetId: string }[]; // 招待の作成を許可していた、チャンネルごとの設定（解除のとき戻す）
 }
 
+export interface HoneypotConfig {
+  channels: string[];                       // 書き込むと対応されるチャンネル
+  action: 'ban' | 'kick' | 'timeout';       // 対応
+  purgeSeconds: number;                     // BANのとき、その人の過去の投稿を、何秒ぶん消すか（0なら消さない）
+}
+
 interface GuildSettings {
   logChannel?: string;
   welcome?: WelcomeConfig;
@@ -53,6 +59,7 @@ interface GuildSettings {
   servertag?: ServerTagConfig;
   guard?: GuardConfig;
   inviteLock?: InviteLockConfig;
+  honeypot?: HoneypotConfig;
 }
 
 type Store = Record<string, GuildSettings>;
