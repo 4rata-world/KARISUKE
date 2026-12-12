@@ -42,6 +42,7 @@ export async function execute(interaction: ChatInputCommandInteraction) {
           '`/mod timeout` `/mod untimeout` タイムアウト',
           '`/mod kick` `/mod ban` `/mod unban`',
           '`/guard` 荒らし対策。参加して間もない人の画像・ファイル・リンクを消して対応（`enable` `disable` `status` `action` `hours` `trustedrole` `links` `domain`）',
+          '`/honeypot` 書き込むとすぐにBANされるチャンネル（`add` `remove` `list`）',
           '`/invitelock` 管理者以外の、招待リンクの作成権限をまとめてオフ・オン（`lock` `unlock` `status`）',
           '`/servertag` 特定のサーバーのタグを表示している人を通知・キック（`add` `remove` `list` `mode` `scan`）',
           '`/modlog` ログの送り先を設定（削除・編集・参加退出・管理操作）',
