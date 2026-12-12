@@ -41,7 +41,7 @@ export async function execute(interaction: ChatInputCommandInteraction<'cached'>
 
   if (sub === 'show') {
     const cfg = getSetting(guildId, 'welcome');
-    if (!cfg) return reply('📭 まだ設定されていません。');
+    if (!cfg) return reply('まだ設定されていません。');
     return reply(
       [
         `チャンネル：<#${cfg.channelId}>`,
