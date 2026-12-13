@@ -51,6 +51,17 @@ export interface HoneypotConfig {
   purgeSeconds: number;                     // BANのとき、その人の過去の投稿を、何秒ぶん消すか（0なら消さない）
 }
 
+export interface SecretGuardConfig {
+  enabled: boolean;
+}
+
+export interface StickyEntry {
+  title: string | null;
+  description: string;
+  color: number | null;
+  messageId: string | null; // いま投稿されている固定メッセージのID（次に投稿するとき、これを消す）
+}
+
 interface GuildSettings {
   logChannel?: string;
   welcome?: WelcomeConfig;
@@ -60,6 +71,8 @@ interface GuildSettings {
   guard?: GuardConfig;
   inviteLock?: InviteLockConfig;
   honeypot?: HoneypotConfig;
+  secretguard?: SecretGuardConfig;
+  sticky?: Record<string, StickyEntry>; // チャンネルID → 固定メッセージ
 }
 
 type Store = Record<string, GuildSettings>;
