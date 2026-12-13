@@ -42,6 +42,8 @@ export async function execute(interaction: ChatInputCommandInteraction) {
           '`/mod timeout` `/mod untimeout` タイムアウト',
           '`/mod kick` `/mod ban` `/mod unban`',
           '`/guard` 荒らし対策。参加して間もない人の画像・ファイル・リンクを消して対応（`enable` `disable` `status` `action` `hours` `trustedrole` `links` `domain`）',
+          '`/secretguard` トークンやパスワードのような文字列が貼られたら、すぐに消す（`enable` `disable` `status`）',
+          '`/sticky` いつも、チャンネルのいちばん下に出る、固定メッセージ（埋め込み）（`set` `remove` `list`）',
           '`/honeypot` 書き込むとすぐにBANされるチャンネル（`add` `remove` `list`）',
           '`/invitelock` 管理者以外の、招待リンクの作成権限をまとめてオフ・オン（`lock` `unlock` `status`）',
           '`/servertag` 特定のサーバーのタグを表示している人を通知・キック（`add` `remove` `list` `mode` `scan`）',
