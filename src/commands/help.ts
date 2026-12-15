@@ -55,6 +55,7 @@ export async function execute(interaction: ChatInputCommandInteraction) {
         value: [
           '`/release` 好きなアーティストの新譜をお知らせ（`add` `import` `remove` `list` `channel` `check`）',
           '`/playlist` 共有されたSpotify・YouTubeの曲をプレイリストに自動でまとめる（`set` `watch` `import` `status` `off`）',
+          '`/akinator` 思い浮かべた好きなアーティストを、質問で当てる（質問は自分だけに見える）',
           '`/gacha` あなたの好みに合いそうな曲を1曲出す',
           '`/taste` ガチャのための好みの設定（`add` `list` `remove` `scan` `forget` `resume`）',
           '`/spotify` Spotifyの連携（Botの持ち主のみ）',
