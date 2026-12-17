@@ -29,7 +29,11 @@ export const getLearned = (): Record<string, LearnedArtist> => learned;
 
 // 遊んだときの答えを、そのアーティストの特徴として覚える（答えが「はい」「いいえ」なら1票、「たぶん」なら0.5票）
 // 当たったとき（key を渡す）と、降参して名前を教えてもらったときの、どちらでも使う
-export function learn(name: string, answers: Record<string, Answer>, knownKey?: string): string {
+export function learn(
+  name: string,
+  answers: Record<string, Answer>,
+  knownKey?: string
+): { key: string; name: string } {
   const pool = buildPool(learned);
   const key = knownKey ?? findEntryKey(name, pool) ?? normalizeName(name);
   const displayName = pool.find((e) => e.key === key)?.name ?? name.trim();
@@ -44,5 +48,50 @@ export function learn(name: string, answers: Record<string, Answer>, knownKey?: 
   }
   entry.plays += 1;
   save();
-  return displayName;
+  return { key, name: displayName };
+}
+
+// Spotifyのジャンルの名前から、特徴を割り出すための対応表
+const GENRE_RULES: [string, RegExp][] = [
+  ['rock', /rock|punk|grunge|emo/],
+  ['metal', /metal/],
+  ['punk', /punk|hardcore|screamo/],
+  ['indie', /indie|alternative|shoegaze|dream pop/],
+  ['hiphop', /hip hop|\brap\b|trap|drill/],
+  ['rnb', /r&b|soul|funk/],
+  ['electronic', /electro|edm|house|techno|trance|dubstep|synth|dance/],
+  ['idol', /idol|k-pop|boy group|girl group/],
+  ['anime', /anime|seiyuu/],
+  ['net', /vocaloid|utaite/],
+  ['sw', /singer-songwriter/],
+  ['jazz', /jazz|blues|swing/],
+  ['folk', /folk|acoustic|americana|bluegrass/],
+  ['reggae', /reggae|\bska\b|dancehall/],
+  ['country', /country|nashville/],
+  ['pop', /pop/],
+  ['enka', /enka|kayokyoku/],
+  ['citypop', /city pop/],
+  ['vk', /visual kei/],
+  ['ballad', /ballad/],
+  ['jp', /\bj-|japanese|city pop|visual kei|vocaloid|enka|anime/],
+  ['kr', /k-pop|korean|k-rap|k-ballad/],
+  ['uk', /british|\buk\b|brit/],
+  ['cn', /mandopop|cantopop|c-pop|chinese/],
+  ['latin', /latin|reggaeton|spanish|bachata|salsa|mexican/],
+];
+
+// Spotifyのジャンルから分かった特徴を、票として足す（1.5票）。足した特徴の数を返す
+export function learnGenres(key: string, genres: string[]): number {
+  const entry = learned[key];
+  if (!entry || genres.length === 0) return 0;
+  const text = genres.join(' ').toLowerCase();
+  let count = 0;
+  for (const [id, re] of GENRE_RULES) {
+    if (!re.test(text)) continue;
+    const vote = (entry.votes[id] ??= { y: 0, n: 0 });
+    vote.y += 1.5;
+    count += 1;
+  }
+  if (count > 0) save();
+  return count;
 }
