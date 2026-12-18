@@ -146,7 +146,7 @@ export async function getAccountName(): Promise<string> {
 
 interface PlaylistTrack {
   uri?: string;
-  artists?: { name?: string }[];
+  artists?: { id?: string; name?: string }[];
 }
 
 interface PlaylistItemsPage {
@@ -171,18 +171,19 @@ async function getPlaylistUris(playlistId: string): Promise<Set<string>> {
 // プレイリストの曲のメインアーティスト（各曲の最初のアーティスト）を、曲数の多い順に返す
 export async function getPlaylistArtists(
   playlistId: string
-): Promise<{ name: string; count: number }[]> {
-  const counts = new Map<string, { name: string; count: number }>();
+): Promise<{ id: string | null; name: string; count: number }[]> {
+  const counts = new Map<string, { id: string | null; name: string; count: number }>();
   let url: string | null = `/playlists/${playlistId}/items?limit=50`;
   for (let page = 0; url && page < 200; page++) {
     const data: PlaylistItemsPage = await api<PlaylistItemsPage>('GET', url);
     for (const entry of data.items) {
-      const name = (entry.item ?? entry.track)?.artists?.[0]?.name?.trim();
+      const main = (entry.item ?? entry.track)?.artists?.[0];
+      const name = main?.name?.trim();
       if (!name) continue;
       const key = name.toLowerCase();
       const current = counts.get(key);
       if (current) current.count++;
-      else counts.set(key, { name, count: 1 });
+      else counts.set(key, { id: main?.id ?? null, name, count: 1 });
     }
     url = data.next;
   }

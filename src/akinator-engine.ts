@@ -54,8 +54,29 @@ export const normalizeName = (s: string): string =>
 
 // ---------- 最初から入っているデータ ----------
 
-const COUNTRIES = ['jp', 'kr', 'us', 'uk', 'ca', 'au', 'eu', 'latin', 'cn'];
-const ENGLISH_COUNTRIES = new Set(['us', 'uk', 'ca', 'au']);
+export const COUNTRIES = ['jp', 'kr', 'us', 'uk', 'ca', 'au', 'eu', 'latin', 'cn'];
+export const ENGLISH_COUNTRIES = new Set(['us', 'uk', 'ca', 'au']);
+
+// デビュー（結成）の年から、デビュー年の特徴をまとめて作る
+export function debutFeatures(year: number): Features {
+  return {
+    d2023: year >= 2023,
+    d2020: year >= 2020,
+    d2018: year >= 2018,
+    d2015: year >= 2015,
+    d2012: year >= 2012,
+    d2010: year >= 2010,
+    d2008: year >= 2008,
+    d2005: year >= 2005,
+    d2003: year >= 2003,
+    d2000: year >= 2000,
+    d1995: year >= 1995,
+    d1990: year < 1990,
+    d1985: year >= 1985,
+    d1980: year < 1980,
+    d1970: year < 1970,
+  };
+}
 
 function parseSeed(): ArtistEntry[] {
   const entries: ArtistEntry[] = [];
@@ -188,14 +209,28 @@ export function createSession(id: string, userId: string, pool: ArtistEntry[]): 
 
 const total = (s: Session): number => s.pool.reduce((sum, p) => sum + p.weight, 0);
 
-// 「はい」と答えそうな重みの割合
-function yesRatio(s: Session, id: string): number {
-  const sum = total(s);
-  if (sum <= 0) return 0.5;
+// その特徴を「もつ」とはっきり分かっている人の割合（全員を同じ重さで数える。分からない人は数えない）
+function baseRate(s: Session, id: string): number {
+  let known = 0;
   let yes = 0;
   for (const p of s.pool) {
     const v = p.entry.features[id];
-    yes += p.weight * (v === true ? 1 : v === false ? 0 : 0.5);
+    if (v === undefined) continue;
+    known += 1;
+    if (v) yes += 1;
+  }
+  return known === 0 ? 0.5 : yes / known;
+}
+
+// 「はい」と答えそうな重みの割合（分からない候補は、全体の割合で見積もる）
+function yesRatio(s: Session, id: string): number {
+  const sum = total(s);
+  if (sum <= 0) return 0.5;
+  const q = baseRate(s, id);
+  let yes = 0;
+  for (const p of s.pool) {
+    const v = p.entry.features[id];
+    yes += p.weight * (v === true ? 1 : v === false ? 0 : q);
   }
   return yes / sum;
 }
@@ -235,9 +270,12 @@ export function submitAnswer(s: Session, answer: Answer): void {
   s.asked.push(q.id);
   s.answers[q.id] = answer;
   const l = LIKELIHOOD[answer];
+  // 分からない候補は、「はい」「いいえ」の両方を、全体の割合で混ぜて見積もる（情報が少ないだけで、不利にしないため）
+  const rate = baseRate(s, q.id);
+  const unknown = rate * l.yes + (1 - rate) * l.no;
   for (const p of s.pool) {
     const v = p.entry.features[q.id];
-    p.weight *= v === true ? l.yes : v === false ? l.no : l.unknown;
+    p.weight *= v === true ? l.yes : v === false ? l.no : unknown;
   }
   s.current = null;
 }

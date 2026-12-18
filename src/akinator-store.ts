@@ -80,18 +80,46 @@ const GENRE_RULES: [string, RegExp][] = [
   ['latin', /latin|reggaeton|spanish|bachata|salsa|mexican/],
 ];
 
+// Spotifyのジャンルの名前から、当てはまる特徴を割り出す（当てはまるものだけ。当てはまらないものは、不明のまま）
+export function featuresFromGenres(genres: string[]): Record<string, boolean> {
+  const text = genres.join(' ').toLowerCase();
+  const features: Record<string, boolean> = {};
+  for (const [id, re] of GENRE_RULES) if (re.test(text)) features[id] = true;
+  return features;
+}
+
 // Spotifyのジャンルから分かった特徴を、票として足す（1.5票）。足した特徴の数を返す
 export function learnGenres(key: string, genres: string[]): number {
   const entry = learned[key];
   if (!entry || genres.length === 0) return 0;
-  const text = genres.join(' ').toLowerCase();
   let count = 0;
-  for (const [id, re] of GENRE_RULES) {
-    if (!re.test(text)) continue;
+  for (const id of Object.keys(featuresFromGenres(genres))) {
     const vote = (entry.votes[id] ??= { y: 0, n: 0 });
     vote.y += 1.5;
     count += 1;
   }
   if (count > 0) save();
   return count;
+}
+
+// まだいないアーティストを、特徴つきで新しく足す（true は「はい」、false は「いいえ」の票）
+// すでに最初のデータや、教えてもらったデータにいる人は、変えずに、何もしない。新しく足したら true
+export function addArtistWithFeatures(
+  name: string,
+  features: Record<string, boolean>,
+  weight = 1.5
+): boolean {
+  const entries = Object.entries(features);
+  if (entries.length === 0) return false;
+  if (findEntryKey(name, buildPool(learned)) !== null) return false;
+
+  const key = normalizeName(name);
+  const entry = (learned[key] ??= { name: name.trim(), votes: {}, plays: 0 });
+  for (const [id, value] of entries) {
+    const vote = (entry.votes[id] ??= { y: 0, n: 0 });
+    if (value) vote.y += weight;
+    else vote.n += weight;
+  }
+  save();
+  return true;
 }
