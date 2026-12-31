@@ -21,6 +21,7 @@ const SITES: { name: string; domains: string[] }[] = [
   { name: 'SoundCloud', domains: ['soundcloud.com', 'snd.sc'] },
   { name: 'bandcamp', domains: ['bandcamp.com'] },
   { name: 'ニコニコ動画', domains: ['nicovideo.jp', 'nico.ms'] },
+  { name: 'Apple Music', domains: ['music.apple.com', 'music.apple', 'itunes.apple.com'] },
 ];
 
 // 空白や日本語が来たら、そこでURLの終わりとみなす。続けて貼られたURLは分ける
